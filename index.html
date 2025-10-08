@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Layanan Ambulans KIF</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- LeafletJS for Maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        /* Custom styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #a8e063, #56ab2f);
+        }
+        #map {
+            height: 350px;
+            border-radius: 0.5rem;
+            z-index: 10;
+        }
+        .leaflet-container {
+             background: #f0fdf4;
+             cursor: pointer;
+        }
+        .tab-button {
+            transition: all 0.3s ease;
+        }
+        .tab-button.active {
+            background-color: #16a34a; /* green-600 */
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .card {
+            background-color: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+        .input-field {
+            border: 1px solid #d1d5db;
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+        .input-field:focus {
+            border-color: #16a34a;
+            box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.3);
+            outline: none;
+        }
+        .btn-primary {
+            background-color: #16a34a;
+            color: white;
+            transition: background-color 0.3s ease;
+        }
+        .btn-primary:hover {
+            background-color: #15803d;
+        }
+        .btn-primary:disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .loader-small {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #16a34a;
+            border-radius: 50%;
+            width: 1rem;
+            height: 1rem;
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="container mx-auto max-w-6xl w-full">
+        <header class="text-center mb-6">
+            <h1 class="text-4xl md:text-5xl font-bold text-white text-shadow flex items-center justify-center gap-3">
+                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512" class="w-12 h-12">
+                    <path fill="#FFFFFF" d="M112 0C85.5 0 64 21.5 64 48V96H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H64v64H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H64V352H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H64v48c0 26.5 21.5 48 48 48H528c26.5 0 48-21.5 48-48V320h32c17.7 0 32-14.3 32-32s-14.3-32-32-32H576V224h32c17.7 0 32-14.3 32-32s-14.3-32-32-32H576V96h32c17.7 0 32-14.3 32-32s-14.3-32-32-32H576V48c0-26.5-21.5-48-48-48H112zM224 224H160v64h64V224zm192 0H352v64h64V224z"/>
+                    <path fill="#FF0000" d="M304 32a16 16 0 0 1 16 16v96h96a16 16 0 0 1 0 32h-96v96a16 16 0 0 1-32 0v-96h-96a16 16 0 0 1 0-32h96V48a16 16 0 0 1 16-16z"/>
+                 </svg>
+                Layanan Ambulans KIF
+            </h1>
+        </header>
+
+        <!-- View Toggler -->
+        <div class="flex justify-center mb-6">
+            <div class="bg-white/50 rounded-full p-1 shadow-md">
+                <button id="show-pemohon-btn" class="px-6 py-2 rounded-full font-semibold text-gray-700 tab-button active">Pemohon</button>
+                <button id="show-operator-btn" class="px-6 py-2 rounded-full font-semibold text-gray-700 tab-button">Operator</button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <main>
+            <!-- PEMOHON VIEW -->
+            <div id="pemohon-view" class="card p-6 md:p-8">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <!-- Left Side: Form -->
+                    <div class="overflow-y-auto max-h-[70vh] pr-2">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-4">Formulir Pemesanan</h2>
+                        <form id="order-form" class="space-y-4" onsubmit="return false;">
+                            <div>
+                                <label for="nama-pemohon" class="block text-sm font-medium text-gray-700">Nama Pemohon</label>
+                                <input type="text" id="nama-pemohon" placeholder="Nama Lengkap Pemohon" class="mt-1 block w-full rounded-md shadow-sm p-2 input-field" required>
+                            </div>
+                             <div>
+                                <label for="alamat-pemohon" class="block text-sm font-medium text-gray-700">Alamat Pemohon</label>
+                                <textarea id="alamat-pemohon" rows="2" placeholder="Alamat lengkap pemohon" class="mt-1 block w-full rounded-md shadow-sm p-2 input-field" required></textarea>
+                            </div>
+                             <div>
+                                <label for="phone" class="block text-sm font-medium text-gray-700">Nomor HP</label>
+                                <input type="tel" id="phone" placeholder="Contoh: 081234567890" class="mt-1 block w-full rounded-md shadow-sm p-2 input-field" required>
+                            </div>
+                            <div>
+                                <label for="lokasi-penjemputan" class="block text-sm font-medium text-gray-700">Lokasi Penjemputan</label>
+                                <div class="relative">
+                                    <input type="text" id="lokasi-penjemputan" placeholder="Ketik alamat penjemputan..." class="mt-1 block w-full rounded-md shadow-sm p-2 input-field pr-8" required>
+                                    <div id="penjemputan-loader" class="absolute top-1/2 right-3 -translate-y-1/2 hidden loader-small"></div>
+                                </div>
+                                <p id="penjemputan-error" class="text-xs text-red-600 mt-1"></p>
+                            </div>
+                            <div>
+                                <label for="lokasi-tujuan" class="block text-sm font-medium text-gray-700">Lokasi Tujuan</label>
+                                 <div class="relative">
+                                    <input type="text" id="lokasi-tujuan" placeholder="Ketik alamat tujuan..." class="mt-1 block w-full rounded-md shadow-sm p-2 input-field pr-8" required>
+                                    <div id="tujuan-loader" class="absolute top-1/2 right-3 -translate-y-1/2 hidden loader-small"></div>
+                                </div>
+                                <p id="tujuan-error" class="text-xs text-red-600 mt-1"></p>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Right Side: Map & Info -->
+                    <div>
+                         <div class="p-4 bg-gray-100 rounded-lg mb-4">
+                            <h3 class="font-semibold text-gray-700">Peta Lokasi</h3>
+                            <p class="text-xs text-gray-500 mt-1">Ketik alamat untuk mencari, lalu geser pin untuk akurasi.</p>
+                         </div>
+                         <div id="map"></div>
+                         <div id="trip-info" class="mt-4 p-4 bg-green-50 border border-green-200 rounded-lg text-center hidden">
+                            <h3 class="font-bold text-lg text-gray-800">Estimasi Perjalanan</h3>
+                            <p id="trip-info-loader" class="text-sm text-gray-600 hidden">Menghitung rute...</p>
+                            <div id="trip-info-details">
+                                <p class="text-gray-600">Jarak: <span id="distance" class="font-semibold">0 km</span></p>
+                                <p class="text-gray-600">Tarif: <span id="fare" class="font-semibold">Rp 0</span></p>
+                            </div>
+                            <p id="trip-info-error" class="text-sm text-red-600"></p>
+                         </div>
+                         <div class="mt-4 flex gap-4">
+                             <button id="pesan-btn" class="w-full py-3 rounded-lg font-semibold btn-primary" disabled>Pesan Sekarang</button>
+                             <button type="button" id="batalkan-btn" class="w-full py-3 rounded-lg font-semibold bg-gray-300 hover:bg-gray-400 text-gray-800">Batalkan</button>
+                         </div>
+                         <div id="order-message" class="mt-2 text-center"></div>
+                    </div id="status-pesanan" class="mt-3 text-center text-blue-600 font-semibold"></div>
+>
+                </div>
+            </div>
+
+            <!-- OPERATOR VIEW -->
+            <div id="operator-view" class="hidden">
+                 <div class="card p-6 md:p-8">
+                     <!-- Operator Tabs -->
+                    <div class="border-b border-gray-200 mb-4">
+                        <nav class="-mb-px flex space-x-8" aria-label="Tabs">
+                            <button id="tab-pesanan-baru" class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm text-green-600 border-green-500">
+                                Pesanan Baru
+                            </button>
+                            <button id="tab-riwayat" class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300 border-transparent">
+                                Riwayat Pesanan
+                            </button>
+                        </nav>
+                    </div>
+
+                    <!-- Tab Content -->
+                    <div id="content-pesanan-baru" class="space-y-4">
+                        <!-- New orders will be injected here -->
+                    </div>
+                    <div id="content-riwayat" class="hidden space-y-4">
+                        <!-- Order history will be injected here -->
+                    </div>
+                 </div>
+            </div>
+        </main>
+
+        <footer class="text-center mt-8 text-white text-sm">
+            <p class="font-semibold">Untuk informasi hubungi operator: 0852 9678 5867 (Sunanda) dan 0812 603 6110 (Abdul Mutolib)</p>
+            <p class="mt-2">Aplikasi dikelola oleh: Abu Tantra</p>
+            <p>&copy;2025</p>
+        </footer>
+    </div>
+
+    <!-- Password Modal -->
+    <div id="password-modal" class="modal-overlay hidden" aria-hidden="true">
+        <div class="bg-white p-8 rounded-lg shadow-xl w-full max-w-sm">
+            <h3 class="text-xl font-bold mb-4 text-center">Akses Operator</h3>
+            <form id="password-form">
+                <label for="password-input" class="block text-sm font-medium text-gray-700">Password</label>
+                <input type="password" id="password-input" class="mt-1 block w-full rounded-md shadow-sm p-2 input-field" required>
+                <p id="password-error" class="text-red-500 text-sm mt-2 text-center"></p>
+                <div class="mt-6 flex gap-3">
+                    <button type="button" id="close-modal-btn" class="w-full py-2 rounded-lg font-semibold bg-gray-200 hover:bg-gray-300">Tutup</button>
+                    <button type="submit" class="w-full py-2 rounded-lg font-semibold btn-primary">Masuk</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import {
+            getFirestore, collection, doc as docRef, onSnapshot, addDoc, updateDoc, query, orderBy, serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+        // === CONFIG: sesuaikan jika perlu ===
+        const firebaseConfig = {
+            apiKey: "AIzaSyC31mUzijFz8sFa6IUaMLdk7d1yBslPi1Q",
+            authDomain: "ambulace-kif-medan.firebaseapp.com",
+            projectId: "ambulace-kif-medan",
+            storageBucket: "ambulace-kif-medan.appspot.com", // perbaikan umum, jika beda silakan kembalikan
+            messagingSenderId: "1012176043191",
+            appId: "1:1012176043191:web:21823e19b6aece8922a132"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        signInAnonymously(auth).catch((error) => {
+            console.error("Anonymous sign-in failed:", error);
+        });
+
+        // NOTE: kamu sudah menyertakan GraphHopper API key — pastikan hak pakai benar
+        const graphHopperApiKey = "fa5106de-b7fd-45cc-b58b-c8cf18051335";
+
+        let tripData = { distance: 0, fare: 0, from: null, to: null };
+        let pickupMarker = null, destMarker = null, routePolyline = null;
+
+        const map = L.map('map').setView([3.595196, 98.672226], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        setTimeout(() => map.invalidateSize(), 100);
+
+        // Form elements
+        const namaPemohonInput = document.getElementById('nama-pemohon');
+        const phoneInput = document.getElementById('phone');
+        const alamatPemohonInput = document.getElementById('alamat-pemohon');
+        const lokasiPenjemputanInput = document.getElementById('lokasi-penjemputan');
+        const lokasiTujuanInput = document.getElementById('lokasi-tujuan');
+        const distanceEl = document.getElementById('distance');
+        const fareEl = document.getElementById('fare');
+        const tripInfoDiv = document.getElementById('trip-info');
+        const tripInfoLoader = document.getElementById('trip-info-loader');
+        const tripInfoDetails = document.getElementById('trip-info-details');
+        const tripInfoError = document.getElementById('trip-info-error');
+        const pesanBtn = document.getElementById('pesan-btn');
+        const batalkanBtn = document.getElementById('batalkan-btn');
+        const orderMessage = document.getElementById('order-message');
+        const passwordModal = document.getElementById('password-modal');
+        const passwordForm = document.getElementById('password-form');
+        const passwordInput = document.getElementById('password-input');
+        const passwordError = document.getElementById('password-error');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+
+        function updatePesanButtonState() {
+            const isFormReady = tripData.from &&
+                                tripData.to &&
+                                tripData.distance > 0 &&
+                                namaPemohonInput.value.trim() !== '' &&
+                                phoneInput.value.trim() !== '' &&
+                                alamatPemohonInput.value.trim() !== '';
+            pesanBtn.disabled = !isFormReady;
+        }
+
+        [namaPemohonInput, phoneInput, alamatPemohonInput, lokasiPenjemputanInput, lokasiTujuanInput].forEach(input => {
+            input.addEventListener('input', updatePesanButtonState);
+        });
+
+        let geocodeDebounce;
+        const setupGeocodeInput = (inputElement, markerType) => {
+            const loader = document.getElementById(`${markerType}-loader`);
+            const errorEl = document.getElementById(`${markerType}-error`);
+
+            inputElement.addEventListener('input', (e) => {
+                clearTimeout(geocodeDebounce);
+                errorEl.textContent = '';
+                loader.classList.remove('hidden');
+                geocodeDebounce = setTimeout(() => {
+                    searchLocation(e.target.value, markerType, loader, errorEl);
+                }, 800);
+            });
+        };
+
+        setupGeocodeInput(lokasiPenjemputanInput, 'penjemputan');
+        setupGeocodeInput(lokasiTujuanInput, 'tujuan');
+
+        function createMarker(latlng, type) {
+            const iconUrl = type === 'pickup'
+                ? 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png'
+                : 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png';
+
+            const marker = L.marker(latlng, {
+                draggable: true,
+                icon: L.icon({
+                    iconUrl: iconUrl,
+                    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                    iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+                })
+            }).addTo(map);
+
+            marker.on('dragend', async function(event) {
+                const newLatLng = event.target.getLatLng();
+                const inputElement = (type === 'pickup') ? lokasiPenjemputanInput : lokasiTujuanInput;
+                inputElement.value = "Memperbarui alamat...";
+                if (type === 'pickup') tripData.from = newLatLng;
+                else tripData.to = newLatLng;
+                const address = await reverseGeocode(newLatLng);
+                inputElement.value = address;
+                fetchRoute();
+            });
+
+            return marker;
+        }
+
+        async function searchLocation(query, markerType, loader, errorEl) {
+            try {
+                if (!query || query.length < 5) {
+                    errorEl.textContent = 'Ketik alamat lebih lengkap.';
+                    loader.classList.add('hidden');
+                    return;
+                }
+                // GraphHopper geocoding endpoint (pastikan key & kuota valid)
+                const url = `https://graphhopper.com/api/1/geocode?q=${encodeURIComponent(query)}&key=${graphHopperApiKey}&locale=id&limit=1`;
+
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (data.hits && data.hits.length > 0) {
+                    const loc = data.hits[0].point;
+                    const latlng = [loc.lat, loc.lng];
+
+                    if (markerType === 'penjemputan') {
+                        if (pickupMarker) pickupMarker.setLatLng(latlng);
+                        else pickupMarker = createMarker(latlng, 'pickup');
+                        tripData.from = pickupMarker.getLatLng();
+                    } else if (markerType === 'tujuan') {
+                        if (destMarker) destMarker.setLatLng(latlng);
+                        else destMarker = createMarker(latlng, 'destination');
+                        tripData.to = destMarker.getLatLng();
+                    }
+                    map.setView(latlng, 15);
+                    if (pickupMarker && destMarker) fetchRoute();
+                } else {
+                    errorEl.textContent = 'Alamat tidak ditemukan.';
+                }
+            } catch (error) {
+                console.error("Geocoding error:", error);
+                errorEl.textContent = 'Gagal mencari alamat.';
+            } finally {
+                loader.classList.add('hidden');
+                updatePesanButtonState();
+            }
+        }
+
+        async function fetchRoute() {
+            if (!tripData.from || !tripData.to) return;
+
+            tripInfoDiv.classList.remove('hidden');
+            tripInfoLoader.classList.remove('hidden');
+            tripInfoDetails.classList.add('hidden');
+            tripInfoError.textContent = '';
+
+            const from = tripData.from;
+            const to = tripData.to;
+            const url = `https://graphhopper.com/api/1/route?point=${from.lat},${from.lng}&point=${to.lat},${to.lng}&vehicle=car&key=${graphHopperApiKey}&type=json&locale=id`;
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                if (data.paths && data.paths[0]) {
+                    const path = data.paths[0];
+                    // distance dalam meter
+                    tripData.distance = (path.distance || 0) / 1000;
+
+                    // path.points mungkin tersedia sebagai coordinates (GeoJSON) atau encoded polyline.
+                    // Jika ada coordinates, gunakan itu; jika tidak, lewati visual polyline.
+                    if (path.points && path.points.coordinates && Array.isArray(path.points.coordinates)) {
+                        const points = path.points.coordinates.map(p => [p[1], p[0]]);
+                        if (routePolyline) map.removeLayer(routePolyline);
+                        routePolyline = L.polyline(points, {color: 'blue'}).addTo(map);
+                        map.fitBounds(routePolyline.getBounds(), { padding: [50, 50] });
+                    }
+
+                    calculateFare();
+                } else {
+                    throw new Error("Rute tidak ditemukan.");
+                }
+            } catch (error) {
+                console.error("Error fetching route:", error);
+                tripData.distance = 0;
+                tripInfoError.textContent = 'Gagal menghitung rute.';
+                calculateFare();
+            } finally {
+                tripInfoLoader.classList.add('hidden');
+            }
+        }
+
+        async function reverseGeocode(latlng) {
+            const url = `https://graphhopper.com/api/1/reverse?point=${latlng.lat},${latlng.lng}&key=${graphHopperApiKey}`;
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                // GraphHopper reverse: coba ambil nama dari hits atau display_name
+                if (data.hits && data.hits.length > 0) {
+                    const hit = data.hits[0];
+                    return hit.name || `${hit.street || ''}, ${hit.city || ''}`.replace(/^, |, $/g, '');
+                } else if (data.display_name) {
+                    return data.display_name;
+                }
+                return "Lokasi tidak dikenal";
+            } catch (error) {
+                console.error("Reverse geocoding error:", error);
+                return "Gagal mendapatkan nama alamat";
+            }
+        }
+
+        function calculateFare() {
+            tripInfoDetails.classList.remove('hidden');
+            if (!tripData.distance || tripData.distance <= 0) {
+                 tripInfoDiv.classList.add('hidden');
+            } else {
+                const distance = tripData.distance;
+                let fare = 0;
+
+                if (distance > 30) {
+                    fare = 150000 + (Math.round(distance) * 7000);
+                } else {
+                    fare = 200000;
+                }
+
+                tripData.fare = fare;
+                distanceEl.textContent = `${distance.toFixed(2)} km`;
+                fareEl.textContent = `Rp ${Math.round(fare).toLocaleString('id-ID')}`;
+            }
+            updatePesanButtonState();
+        }
+
+        batalkanBtn.addEventListener('click', () => {
+            document.getElementById('order-form').reset();
+            if (pickupMarker) {
+                try { map.removeLayer(pickupMarker); } catch(e){}
+            }
+            if (destMarker) {
+                try { map.removeLayer(destMarker); } catch(e){}
+            }
+            if (routePolyline) {
+                try { map.removeLayer(routePolyline); } catch(e){}
+            }
+            pickupMarker = destMarker = routePolyline = null;
+            tripData = { distance: 0, fare: 0, from: null, to: null };
+            tripInfoDiv.classList.add('hidden');
+            pesanBtn.disabled = true;
+            orderMessage.textContent = '';
+            document.getElementById('penjemputan-error').textContent = '';
+            document.getElementById('tujuan-error').textContent = '';
+            map.setView([3.595196, 98.672226], 12);
+        });
+
+        pesanBtn.addEventListener('click', async () => {
+            if (pesanBtn.disabled) return;
+            const orderData = {
+                pemesan: {
+                    nama: namaPemohonInput.value.trim()
+                },
+                telepon: phoneInput.value.trim(),
+                alamat_pemohon: alamatPemohonInput.value.trim(),
+                penjemputan: { lat: tripData.from.lat, lng: tripData.from.lng, alamat: lokasiPenjemputanInput.value.trim() },
+                tujuan: { lat: tripData.to.lat, lng: tripData.to.lng, alamat: lokasiTujuanInput.value.trim() },
+                jarak: tripData.distance,
+                tarif: tripData.fare,
+                status: "Baru",
+                timestamp: serverTimestamp()
+            };
+
+            try {
+                pesanBtn.textContent = "Mengirim...";
+                pesanBtn.disabled = true;
+                await addDoc(collection(db, "pesanan"), orderData);
+// 🔁 Pantau status pesanan secara real-time
+import { if (data.timestamp) {
+  const tgl = new Date(data.timestamp.seconds * 1000);
+  const waktu = tgl.toLocaleString('id-ID');
+  statusEl.innerHTML += `<div class="text-sm text-gray-500 mt-1">Diperbarui: ${waktu}</div>`;
+}
+ } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const statusEl = document.getElementById('status-pesanan');
+
+// Mulai memantau dokumen pesanan
+onSnapshot(doc(db, "pesanan", docRef.id), (snapshot) => {
+  if (snapshot.exists()) {
+    const data = snapshot.data();
+    const status = data.status || "Baru";
+    
+    let statusText = "";
+    switch (status) {
+      case "Baru":
+        statusText = "⏳ Pesanan Anda telah dikirim. Menunggu konfirmasi operator...";
+        statusEl.className = "mt-3 text-center text-blue-600 font-semibold";
+        break;
+      case "Diproses":
+        statusText = "🚑 Operator sedang mempersiapkan ambulans...";
+        statusEl.className = "mt-3 text-center text-yellow-600 font-semibold";
+        break;
+      case "Dalam Perjalanan":
+        statusText = "🏥 Ambulans sedang menuju lokasi Anda...";
+        statusEl.className = "mt-3 text-center text-orange-600 font-semibold";
+        break;
+      case "Selesai":
+        statusText = "✅ Pesanan selesai. Ambulans telah tiba di lokasi.";
+        statusEl.className = "mt-3 text-center text-green-600 font-semibold";
+        break;
+      default:
+        statusText = "ℹ️ Status pesanan: " + status;
+    }
+
+    statusEl.textContent = statusText;
+  } else {
+    statusEl.textContent = "Pesanan tidak ditemukan.";
+    statusEl.className = "mt-3 text-center text-gray-500";
+  }
+});
+
+                orderMessage.textContent = "Pesanan berhasil dikirim! Operator akan segera menghubungi Anda.";
+                orderMessage.className = "mt-2 text-center text-green-600";
+                setTimeout(() => {
+                    batalkanBtn.click();
+                    pesanBtn.textContent = "Pesan Sekarang";
+                }, 2000);
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                orderMessage.textContent = "Gagal mengirim pesanan. Silakan coba lagi.";
+                orderMessage.className = "mt-2 text-center text-red-600";
+                pesanBtn.textContent = "Pesan Sekarang";
+                updatePesanButtonState();
+            }
+        });
+
+        const showPemohonBtn = document.getElementById('show-pemohon-btn');
+        const showOperatorBtn = document.getElementById('show-operator-btn');
+        const pemohonView = document.getElementById('pemohon-view');
+        const operatorView = document.getElementById('operator-view');
+
+        showPemohonBtn.addEventListener('click', () => toggleView('pemohon'));
+        showOperatorBtn.addEventListener('click', () => {
+             passwordModal.classList.remove('hidden');
+             passwordModal.setAttribute('aria-hidden', 'false');
+             passwordInput.focus();
+        });
+
+        closeModalBtn.addEventListener('click', () => {
+            passwordModal.classList.add('hidden');
+            passwordModal.setAttribute('aria-hidden', 'true');
+            passwordInput.value = '';
+            passwordError.textContent = '';
+        });
+
+        passwordForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (passwordInput.value === 'kifmedan2025') {
+                passwordModal.classList.add('hidden');
+                passwordModal.setAttribute('aria-hidden', 'true');
+                passwordInput.value = '';
+                passwordError.textContent = '';
+                toggleView('operator');
+            } else {
+                passwordError.textContent = 'Password salah. Coba lagi.';
+                passwordInput.value = '';
+            }
+        });
+
+        function toggleView(view) {
+            if (view === 'pemohon') {
+                pemohonView.classList.remove('hidden');
+                operatorView.classList.add('hidden');
+                showPemohonBtn.classList.add('active');
+                showOperatorBtn.classList.remove('active');
+                setTimeout(() => map.invalidateSize(), 100);
+            } else {
+                pemohonView.classList.add('hidden');
+                operatorView.classList.remove('hidden');
+                showPemohonBtn.classList.remove('active');
+                showOperatorBtn.classList.add('active');
+                setTimeout(() => map.invalidateSize(), 100);
+            }
+        }
+
+        const tabs = document.querySelectorAll('#operator-view nav button');
+        const contents = document.querySelectorAll('#operator-view [id^="content-"]');
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => {
+                    t.classList.remove('text-green-600', 'border-green-500');
+                    t.classList.add('text-gray-500', 'hover:text-gray-700', 'hover:border-gray-300', 'border-transparent');
+                });
+                tab.classList.add('text-green-600', 'border-green-500');
+                tab.classList.remove('text-gray-500', 'hover:text-gray-700', 'hover:border-gray-300', 'border-transparent');
+
+                const targetContent = document.getElementById(tab.id.replace('tab-', 'content-'));
+                contents.forEach(content => content.classList.add('hidden'));
+                if (targetContent) targetContent.classList.remove('hidden');
+            });
+        });
+
+        const pesananBaruContainer = document.getElementById('content-pesanan-baru');
+        const riwayatContainer = document.getElementById('content-riwayat');
+
+        // Listen to Firestore orders collection
+        onSnapshot(query(collection(db, "pesanan"), orderBy("timestamp", "desc")), (snapshot) => {
+            pesananBaruContainer.innerHTML = '';
+            riwayatContainer.innerHTML = '';
+            let newOrderCount = 0;
+            let historyCount = 0;
+
+            snapshot.forEach(docSnap => {
+                const order = docSnap.data();
+                const id = docSnap.id;
+
+                // handle timestamp for display
+                let timeStr = '';
+                const ts = order.timestamp;
+                if (ts && typeof ts.toDate === 'function') {
+                    timeStr = ts.toDate().toLocaleString('id-ID');
+                } else if (ts instanceof Date) {
+                    timeStr = ts.toLocaleString('id-ID');
+                } else {
+                    timeStr = '';
+                }
+
+                // guard small fields
+                const jarak = (order.jarak || 0).toFixed ? order.jarak.toFixed(2) : (order.jarak || 0);
+                const tarif = Math.round(order.tarif || 0).toLocaleString('id-ID');
+
+                const orderCardHtml = `
+                    <div class="p-4 border rounded-lg shadow-sm bg-white">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="font-bold">${(order.pemesan && order.pemesan.nama) ? order.pemesan.nama : '—'} (${order.telepon || '—'})</p>
+                                <p class="text-sm text-gray-500">Waktu Pesan: ${timeStr}</p>
+                                <p class="text-sm">Jarak: ${jarak} km - Tarif: Rp ${tarif}</p>
+                                <div class="mt-2 text-xs space-y-1">
+                                    <p><strong>Alamat Pemohon:</strong> ${order.alamat_pemohon || '—'}</p>
+                                    <p><strong>Dari:</strong> ${order.penjemputan?.alamat || '—'}</p>
+                                    <p><strong>Ke:</strong> ${order.tujuan?.alamat || '—'}</p>
+                                </div>
+                                <a href="https://www.google.com/maps/dir/?api=1&origin=${order.penjemputan?.lat || 0},${order.penjemputan?.lng || 0}&destination=${order.tujuan?.lat || 0},${order.tujuan?.lng || 0}&travelmode=driving" target="_blank" class="text-blue-500 hover:underline text-xs font-semibold mt-1 inline-block">Buka Rute di Google Maps</a>
+                            </div>
+                             <span class="text-sm font-semibold px-3 py-1 rounded-full 
+                                ${order.status === 'Baru' ? 'bg-blue-100 text-blue-800' : ''}
+                                ${order.status === 'Disetujui' ? 'bg-green-100 text-green-800' : ''}
+                                ${order.status === 'Ditolak' ? 'bg-red-100 text-red-800' : ''}
+                                ${order.status === 'Selesai' ? 'bg-gray-100 text-gray-800' : ''}
+                            ">${order.status || '—'}</span>
+                        </div>
+                        ${order.status === 'Baru' ? `
+                        <div class="mt-3 flex gap-2">
+                            <button class="approve-btn text-xs px-3 py-1 rounded bg-green-500 text-white hover:bg-green-600" data-id="${id}">Setujui</button>
+                            <button class="reject-btn text-xs px-3 py-1 rounded bg-red-500 text-white hover:bg-red-600" data-id="${id}">Tolak</button>
+                        </div>
+                        ` : ''}
+                        ${order.status === 'Disetujui' ? `
+                         <div class="mt-3 flex gap-2">
+                            <button class="finish-btn text-xs px-3 py-1 rounded bg-gray-500 text-white hover:bg-gray-600" data-id="${id}">Selesaikan</button>
+                         </div>
+                        ` : ''}
+                    </div>
+                `;
+
+                if (order.status === 'Baru') {
+                    pesananBaruContainer.innerHTML += orderCardHtml;
+                    newOrderCount++;
+                } else {
+                    riwayatContainer.innerHTML += orderCardHtml;
+                    historyCount++;
+                }
+            });
+
+            if(newOrderCount === 0) pesananBaruContainer.innerHTML = '<p class="text-gray-500 text-center">Tidak ada pesanan baru.</p>';
+            if(historyCount === 0) riwayatContainer.innerHTML = '<p class="text-gray-500 text-center">Riwayat pesanan kosong.</p>';
+        });
+
+        async function updateOrderStatus(id, status) {
+            try {
+                const orderRef = docRef(db, "pesanan", id);
+                await updateDoc(orderRef, { status: status });
+            } catch (err) {
+                console.error("Gagal update status:", err);
+            }
+        }
+
+        document.addEventListener('click', e => {
+            if(e.target.classList.contains('approve-btn')) updateOrderStatus(e.target.dataset.id, 'Disetujui');
+            if(e.target.classList.contains('reject-btn')) updateOrderStatus(e.target.dataset.id, 'Ditolak');
+            if(e.target.classList.contains('finish-btn')) updateOrderStatus(e.target.dataset.id, 'Selesai');
+        });
+
+    </script>
+</body>
+</html>
